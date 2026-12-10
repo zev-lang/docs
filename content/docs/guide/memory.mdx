@@ -1,0 +1,132 @@
+---
+title: Regions & Memory Safety
+description: "Zev's three-tier memory model: stack values, O(1) scoped region arenas, Drop/move ownership, bounds-checked slices, and unsafe C FFI."
+---
+
+Instead of garbage collection pauses or `<'a>` lifetime annotations, Zev gives you a predictable **three-tier memory model** verified at compile time.
+
+> **New to Zev's terms?**
+> - **Call-site intent (`mut` / `move`)**: Explicit annotation required *both* in the function signature and at the call site so ownership transfers and mutations are visible where you call a function.
+> - **`region` / `Arena`**: A scoped bump-allocator block (`Arena.new(bytes)`) where all allocations are freed together in $O(1)$ at the closing `}`.
+> - **`view<R>`**: A zero-copy struct or slice tied to a region `R`. The compiler proves it never outlives `R` (`E0301`).
+> - **`Drop`**: A deterministic destructor (`impl Drop for Type`) that runs automatically when an owned value goes out of scope.
+
+## The 3-Tier Memory Model
+
+1. **Stack & Value Types:** Primitives (`i32`, `f64`, `bool`), fixed arrays (`[T; N]`), and plain structs live on the stack and are copied or moved cleanly.
+2. **Scoped `region` Arenas (`O(1)` Bulk Free):** Temporary buffers and request-scoped data allocate inside a `region` and are freed all at once at the closing `}`.
+3. **Owned Heap Containers (`Drop` + `move`):** Long-lived dynamic structures (`Vec<T>`, `String`, `HashMap<K, V>`, `HashSet<T>`, `File`) clean up deterministically via `impl Drop for Type` when they leave scope.
+
+## Scoped `region` Arenas & Escape Checking
+
+```text
+fn main() {
+    region scratch = Arena.new(4096) {
+        var buf = scratch.alloc<i32>(4)
+        buf[0] = 10
+        buf[1] = 20
+        assert(buf[0] + buf[1] == 30)
+    } // entire arena freed in O(1) here
+}
+```
+
+The semantic checker (`E0301`) rejects returning or storing a `view<R>` outside the `region` it was allocated from—so dangling arena pointers fail at compile time with zero runtime overhead.
+
+## Zero-Copy Views (`view<R>`)
+
+Structs that borrow region memory bind to a region parameter `<region R>`:
+
+```text
+struct Request<region R> {
+    path: view<R> Slice<u8>,
+}
+
+fn path_len<region R>(req: Request<R>) -> usize {
+    return req.path.len()
+}
+```
+
+## Move Tracking, Call-Site Intents & `Drop`
+
+Non-copy structs (including types implementing `Drop`) follow single-ownership move semantics:
+- **Default borrow**: `read_it(x)` gives read-only access without transferring ownership.
+- **Mutable borrow (`mut`)**: `update(mut x)` allows in-place mutation—required at *both* the signature and call site (`E0204`).
+- **Move (`move`)**: Passing `move x` transfers ownership; using `x` afterward triggers a compile-time use-after-move error (`E0205`).
+- **Deterministic `Drop`**: `impl Drop for MyResource { fn drop(mut self) { ... } }` runs automatically at scope exit (and is elided when moved or returned).
+
+```text
+use std.io
+
+struct Guard {
+    id: i64
+}
+
+impl Drop for Guard {
+    fn drop(mut self) {
+        io.println(self.id)
+    }
+}
+
+fn bump(mut g: Guard) {
+    g.id += 1
+}
+
+fn consume(move g: Guard) {
+    io.println(g.id)
+}
+
+fn main() {
+    var g = Guard { id: 41 }
+    bump(mut g)      // explicit `mut` at call site
+    consume(move g)  // ownership transferred; `g` cannot be used after this
+}
+```
+
+## Slices (`Slice<T>` & `MutSlice<T>`) vs Fixed Arrays (`[T; N]`)
+
+- **`[T; N]`** is a fixed-size stack array (`let arr: [i32; 3] = [1, 2, 3]`).
+- **`Slice<T>`** is a read-only `(ptr, len)` fat pointer with bounds-checked indexing (`s[i]`) and subslicing (`s[1..3]`).
+- **`MutSlice<T>`** is a mutable `(ptr, len)` fat pointer.
+
+```text
+fn sum(nums: Slice<i32>) -> i32 {
+    var total = 0
+    for n in nums {
+        total += n
+    }
+    return total
+}
+
+fn main() {
+    let arr: [i32; 4] = [1, 2, 3, 4]
+    let total = sum(arr.as_slice())
+    assert(total == 10)
+}
+```
+
+> **Expert note:** Functions marked `unchecked` omit slice bounds traps in LLVM IR for hot inner loops after invariants are proven.
+
+## `unsafe`, Raw Pointers & C FFI
+
+External C functions declared in `extern "c" { ... }` and raw pointer dereferences require an `unsafe { ... }` block (`E0303`):
+
+```text
+extern "c" {
+    fn puts(s: str) -> i32
+}
+
+@repr("c")
+struct CPoint {
+    x: i32,
+    y: i32,
+}
+
+fn main() {
+    unsafe {
+        let _ = puts("hello from C ABI")
+    }
+}
+```
+
+- `std.ffi` marks `alloc`, `realloc_bytes`, `free_bytes`, and `copy_bytes` as `unsafe` and exposes `c_str` and `c_char`.
+- Use `zev build --lib` to emit a C-compatible `.so`/`.dylib`, `.a`, and `.h` header for `pub` Zev functions and structs.

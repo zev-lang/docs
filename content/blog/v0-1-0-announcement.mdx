@@ -1,0 +1,193 @@
+---
+title: "Introducing Zev v0.1.0: Scoped Regions, Explicit Intents & Heterogeneous Compute"
+description: "Announcing Zev v0.1.0 — a 64-bit systems programming language with compile-time memory safety without lifetime annotations, typed T ! E error unions, structured concurrency, SIMD + @gpu compute, and a unified LLVM-backed toolchain."
+date: 2026-12-10
+tags: ["release", "announcement", "v0.1", "regions", "concurrency", "gpu", "llvm"]
+draft: false
+---
+
+Today we are excited to introduce **Zev v0.1.0** — the first public release of the Zev programming language and toolchain.
+
+Zev is built around a simple premise: **systems programmers shouldn't have to choose between C/Zig-level simplicity and Rust-level compile-time safety — or bolt on separate languages for SIMD and GPU compute**. Zev compiles directly to native machine code via LLVM IR, gives you deterministic **scoped `region` arenas** instead of `<'a>` lifetime annotations, enforces **explicit call-site intents (`mut` / `move`)**, and ships with a unified `zev` CLI, 31 standard library modules, and an LSP server out of the box.
+
+---
+
+## Install Zev v0.1.0
+
+**Linux & macOS:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/zev-lang/zev/main/installer/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/zev-lang/zev/main/installer/install.ps1 | iex
+```
+
+**Docker:**
+```bash
+docker run --rm -v "$PWD:/workspace" ghcr.io/zev-lang/zev:latest run
+```
+
+Create and run your first project in seconds:
+```bash
+zev new hello_zev
+cd hello_zev
+zev run
+```
+
+---
+
+## Why Zev? Key Concepts Explained
+
+If you are coming from C, Zig, or Rust, Zev introduces a few deliberate design choices. Here is what each new term means in practice:
+
+### 1. Call-Site Intents (`mut` and `move`)
+
+In C++ or Rust, reading a function call like `process(user)` doesn't tell you whether `user` is borrowed, mutated in place, or consumed. In Zev, **both the function signature and the call site must state the intent**:
+
+- **Default (read-only borrow)**: Passing `x` gives the callee shared, immutable access.
+- **`mut` (mutable borrow)**: Passing `mut x` explicitly signals that the callee can modify `x`.
+- **`move` (ownership transfer)**: Passing `move x` transfers ownership; the compiler rejects any later use of `x` in the caller (`E0205: USE_AFTER_MOVE`).
+
+```zev
+use std.io
+
+struct Counter {
+    value: i64
+}
+
+fn increment(mut c: Counter) {
+    c.value += 1
+}
+
+fn consume(move c: Counter) -> i64 {
+    return c.value
+}
+
+fn main() {
+    var c = Counter { value: 41 }
+    increment(mut c)          // mutation is visible right at the call site
+    let final_val = consume(move c)
+    io.println(final_val)     // 42
+}
+```
+
+### 2. Scoped `region` Arenas & `view<R>` (No `<'a>` Lifetimes)
+
+**What is a `region`?** A `region` is a lexically scoped bump-allocator arena (`Arena.new(bytes)`). Every allocation inside it (`r.alloc<T>(n)`) is $O(1)$ and the entire arena is freed in $O(1)$ when the `region` block exits — no per-object `free()` calls and no garbage collector.
+
+**What is `view<R>`?** A `view<R>` is a zero-copy struct tied to a region parameter `R`. Instead of Rust-style `<'a>` lifetime annotations everywhere, Zev uses a single rule enforced at compile time: **a `view<R>` cannot outlive its `region` `R`** (`E0301: MEMORY_ESCAPE`).
+
+```zev
+use std.io
+
+view<R> struct SlicePair {
+    first: Slice<u8>,
+    second: Slice<u8>,
+}
+
+fn process(raw: Slice<u8>) {
+    region scratch = Arena.new(4096) {
+        var buf = scratch.alloc<u8>(64)
+        buf[0] = raw[0]
+        // `scratch` is freed in O(1) at the end of this block
+    }
+}
+```
+
+### 3. Typed Error Unions (`T ! E`) & LIFO `defer`
+
+Zev has no hidden exceptions and no `null` pointer surprises. Functions that can fail return `T ! E`, propagated cleanly with `?`, with `defer` running in Last-In-First-Out (LIFO) order on every exit path — including early `?` returns:
+
+```zev
+use std.fs
+use std.io
+use std.json
+
+fn load_port(path: str) -> i64 ! fs.FsError {
+    defer io.println("config check complete")
+    let raw = fs.read_to_string(path)?
+    match json.get_int(raw.as_bytes(), "port") {
+        ok(port) => return ok(port),
+        err(_) => return ok(8080),
+    }
+}
+```
+
+### 4. Structured Concurrency (`task.scope` & `Channel<T>`)
+
+Zev avoids `async`/`await` function coloring. `task.scope` spawns concurrent tasks that are **guaranteed to join before the scope exits**, communicating over typed `Channel<T>` queues:
+
+```zev
+use std.io
+
+fn main() {
+    let ch = Channel<i64>.new(4)
+    task.scope(|s| {
+        s.spawn(|| ch.send(21))
+        s.spawn(|| ch.send(21))
+    })
+    ch.close()
+    var sum: i64 = 0
+    while true {
+        match ch.recv() {
+            Some(v) => { sum += v },
+            None => break,
+        }
+    }
+    io.println(sum) // 42
+}
+```
+
+### 5. First-Class `Simd<N, T>` & `@gpu` Compute
+
+Write portable SIMD vectors with `Simd<N, T>` and parallel compute kernels with `@gpu` (targeting Vulkan SPIR-V via `glslangValidator` with automatic multi-threaded CPU fallback when no Vulkan device is present):
+
+```zev
+@gpu
+fn scale_add(dst: MutSlice<i32>, src: Slice<i32>, mul: i32, add: i32) {
+    let i = gpu.global_id()
+    if i < dst.len() {
+        dst[i] = src[i] * mul + add
+    }
+}
+```
+
+---
+
+## Unified `zev` CLI & Rich Diagnostics
+
+Zev ships as a single `zev` binary with everything integrated:
+
+- **Project & Packages**: `zev new`, `zev init`, `zev add`, `zev update`, `zev clean [--all]`, `zev upgrade`
+- **Build & Run**: `zev build` (`--release`, `--debug`, `--lib`, `--emit-llvm`, `--target`), `zev run`, `zev check [--json]`
+- **Testing & Benchmarks**: `zev test`, `zev bench`
+- **Formatting & Docs**: `zev fmt`, `zev doc`
+- **IDE & AI Tooling**: `zev lsp`, `zev serve`, `zev inspect`, `zev explain <code>`
+- **Graphical Diagnostics**: Powered by `miette`, showing underlined source spans, error codes (`E0001`–`E0404`), and actionable hints — plus `--json` with machine-applicable `suggested_ast_patch`es for AI agents.
+
+---
+
+## Batteries-Included Standard Library (`31` Modules)
+
+Zev v0.1.0 includes 31 audited `std.*` modules covering:
+- **Core & Memory**: `std.option`, `std.cmp`, `std.mem`, `std.hash`, `std.math`, `std.rand`, `std.algo`
+- **Collections**: `std.vec` (`Vec<T>`), `std.vecdeque` (`VecDeque<T>`), `std.hashmap` (`HashMap<K, V>`), `std.hashset` (`HashSet<T>`), `std.binaryheap` (`BinaryHeap<T>`), `std.bytes`, `std.str`
+- **I/O, System & Concurrency**: `std.io`, `std.fmt`, `std.console`, `std.log`, `std.fs`, `std.path`, `std.os`, `std.env`, `std.process`, `std.time`, `std.sync`, `std.cli`, `std.pkg`
+- **Networking, Data & FFI**: `std.net`, `std.json`, `std.encoding` (hex/base64), `std.ffi`
+
+---
+
+## Performance Snapshot
+
+Compiled with `zev build --release`, Zev produces **~16 KB** stripped native binaries with C/Rust-class runtime speed:
+- **Integer Loop (200M LCG)**: ~206–217 ms (on par with Rust and C)
+- **Recursive `fib(42)`**: ~606–653 ms (faster than Rust/Zig/C in our benchmark suite)
+- **`Vec<i64>` 5M push + sum**: ~29–33 ms (on par with Rust/Zig/C)
+
+---
+
+## What's Next
+
+Check out the [Documentation](/docs) to dive into the Language Guide, Standard Library, and CLI Reference, or follow our progress toward `v0.2` (zero-alloc `core`, `Iterator` protocol, `comptime`, and `@cfg`) on [GitHub](https://github.com/zev-lang/zev).

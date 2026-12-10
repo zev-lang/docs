@@ -1,0 +1,176 @@
+---
+title: Syntax & Types
+description: Complete guide to Zev v0.1 syntax, bindings, control flow, call-site intents, error unions, and common pitfalls.
+---
+
+Zev is designed to be readable for newcomers, predictable for systems programmers, and unambiguous for AI agents—with no macros, no semicolons, and no lifetime annotations.
+
+## Core Syntax Rules (`v0.1`)
+
+- **File extension:** `.zev`
+- **No semicolons:** Newlines terminate statements.
+- **Dot paths everywhere:** `std.io`, `Arena.new`, `Option.Some` — **never** `::`.
+- **Word logical operators:** `and`, `or`, `not` — **never** `&&`, `||`, `!`.
+- **Blocks & types:** `{ ... }` for blocks, `:` for type annotations, `->` for return types.
+
+## Bindings, Mutability & Constants
+
+```text
+let x = 42          // immutable i32 (inferred)
+var count: u64 = 0  // mutable u64 (use `var`, not `let mut`)
+const MAX: usize = 1024  // compile-time constant
+```
+
+> **Newbie tip:** Use `let` by default. Only switch to `var` when a variable needs to be reassigned or passed as `mut`.
+
+## Primitive Types & Overflow Rules
+
+| Category | Types |
+| :--- | :--- |
+| **Signed integers** | `i8`, `i16`, `i32`, `i64`, `i128`, `isize` |
+| **Unsigned integers** | `u8`, `u16`, `u32`, `u64`, `u128`, `usize` |
+| **Floating point** | `f16`, `f32`, `f64` |
+| **Fixed arrays** | `[T; N]` (e.g., `[i32; 4]`) |
+| **Slices & strings** | `Slice<T>`, `MutSlice<T>`, `str` |
+| **Other** | `bool`, `char`, `()` (unit), `!` (never) |
+
+- **Debug builds:** Integer arithmetic overflow (`+`, `-`, `*`) traps safely.
+- **Release builds (`--release`):** Integer arithmetic wraps (`wrapping` two's-complement) unless explicit checked/saturating helpers are used.
+- **Conversions:** Explicit casts use `x as u64` or fallible narrowing `x as? u32` (`u32 ! CastError`).
+
+## Control Flow & Pattern Matching
+
+```text
+if score >= 90 {
+    io.println("A")
+} else if score >= 80 {
+    io.println("B")
+} else {
+    io.println("C")
+}
+
+// Exclusive and inclusive ranges
+var sum = 0
+for i in 0..5 {
+    sum += i
+}
+for i in 0..=5 {
+    sum += i
+}
+
+// While loops with break / continue
+var n = 3
+while n > 0 {
+    n -= 1
+}
+```
+
+### Structs, Enums & `match`
+
+```text
+struct Point {
+    x: i32,
+    y: i32,
+}
+
+enum Status {
+    Ready,
+    Code(i32),
+}
+
+fn describe(s: Status) {
+    match s {
+        Status.Ready => io.println("ready"),
+        Status.Code(c) => io.println(c),
+    }
+}
+```
+
+## Call-Site Intents (Explicit Ownership)
+
+Zev makes borrowing and moves visible at **both** the function signature and the call site:
+
+| Parameter | Call Site | Meaning |
+| :--- | :--- | :--- |
+| `x: T` | `foo(x)` | Read-only borrow (default) |
+| `mut x: T` | `foo(mut x)` | Exclusive mutable borrow |
+| `move x: T` | `foo(move x)` | Ownership transfer (source cannot be used afterward) |
+
+```text
+fn increment(mut v: i32) {
+    v += 1
+}
+
+fn main() {
+    var count = 10
+    increment(mut count) // `mut` is required at the call site too
+    assert(count == 11)
+}
+```
+
+> **Why call-site intents?** Reading a function call like `process(mut buf, move handle)` immediately tells both humans and static analyzers what can mutate or consume a variable—without jumping to the function definition.
+
+## Error Unions (`T ! E`), `?`, and `defer`
+
+Functions that can fail return `T ! E` (success type `T`, error type `E`).
+
+```text
+enum ParseError {
+    Empty,
+    OutOfRange,
+}
+
+fn parse_port(n: i32) -> u16 ! ParseError {
+    if n <= 0 {
+        return err(ParseError.Empty)
+    }
+    if n > 65535 {
+        return err(ParseError.OutOfRange)
+    }
+    return ok(n as u16)
+}
+
+fn connect_port(n: i32) -> u16 ! ParseError {
+    defer io.println("cleanup ran")
+    let port = parse_port(n)? // returns early on err(...) and still runs `defer`
+    return ok(port)
+}
+
+fn main() {
+    match connect_port(8080) {
+        ok(port) => io.println(port),
+        err(e) => io.println("invalid port"),
+    }
+}
+```
+
+- `defer` runs in LIFO order on normal return, `?` early return, and loop `break`.
+- `match` on `T ! E` always uses `ok(val)` and `err(e)`.
+
+## Tuples, Closures & Higher-Order Functions
+
+```text
+fn swap(a: i32, b: i32) -> (i32, i32) {
+    return (b, a)
+}
+
+fn apply_twice(x: i32, f: fn(i32) -> i32) -> i32 {
+    return f(f(x))
+}
+
+fn main() {
+    let (a, b) = swap(10, 20)
+    let res = apply_twice(5, |v: i32| -> i32 { return v * 2 })
+    assert(a == 20 and b == 10 and res == 20)
+}
+```
+
+## Common Mistakes (Coming from Rust / C / Go)
+
+| Mistake | Fix in Zev |
+| :--- | :--- |
+| `let mut x = 0` | `var x = 0` |
+| `a && b` / `a \|\| b` / `!ok` | `a and b` / `a or b` / `not ok` |
+| `std::io::println` | `std.io` / `io.println` |
+| `foo(&mut x)` | `foo(mut x)` |
+| `Result<T, E>` / `Ok(v)` / `Err(e)` | `T ! E` / `ok(v)` / `err(e)` |

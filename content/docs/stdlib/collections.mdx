@@ -1,0 +1,205 @@
+---
+title: Collections Guide
+description: When to use Vec, Slice, String, HashMap, and HashSet in Zev, why they exist, and how they work in memory.
+---
+
+High-level languages often hide how data sits in memory behind generic names like `List` or `Dict`. As a systems language, Zev names collections after their **memory layout and performance guarantees** so you can write fast, predictable code without a garbage collector.
+
+## Quick Decision Table
+
+| Need | Use | Lookup / Access | Ordered? |
+| :--- | :--- | :--- | :--- |
+| Growable list of items | `Vec<T>` (`std.vec`) | `O(1)` by index | Yes (insertion order) |
+| Read/write view without copying | `Slice<T>`, `MutSlice<T>`, `StrView` | `O(1)` by index | Yes |
+| Owned growable text | `String` (`std.str`) | `O(1)` byte index | Yes |
+| Key → Value lookup | `HashMap<K, V>` (`std.hashmap`) | `O(1)` average | No |
+| Unique items / membership check | `HashSet<T>` (`std.hashset`) | `O(1)` average | No |
+| FIFO / double-ended queue | `VecDeque<T>` (`std.vecdeque`) | `O(1)` ends / index | Yes (insertion order) |
+| Priority queue (largest first) | `BinaryHeap<T>` (`std.binaryheap`) | `O(log n)` push/pop | Heap-ordered (`Ord`) |
+
+---
+
+## 1. `Vec<T>` — Growable Contiguous Array
+
+**Use `Vec<T>` as your default list.**
+
+### Why it's fast
+All elements sit **side-by-side in one contiguous block of memory**:
+
+```text
+[ item 0 ][ item 1 ][ item 2 ][ unused ][ unused ]
+^ptr                          ^len=3               ^cap=5
+```
+
+Because items are packed together, the CPU automatically preloads nearby elements into fast L1/L2 cache when you loop over a `Vec`. That's why systems languages prefer `Vec<T>` over linked lists (`List`), which scatter nodes across heap memory and cause cache misses on every step.
+
+### How it works internally
+- Stores `(ptr, len, cap)`.
+- `push` writes at `ptr[len]` in **O(1)** time.
+- When `len == cap`, it allocates a **2× larger** buffer (`realloc`), moves existing items, and updates `cap`.
+- `impl Drop` automatically frees the buffer when the `Vec` goes out of scope (and drops any owned elements inside).
+
+```text
+use std.vec
+use std.io
+
+fn main() {
+    var nums = Vec<i32>.new()
+    nums.push(10)
+    nums.push(20)
+    nums.push(30)
+
+    io.println(nums.get(1)) // 20
+    nums.set(1, 99)
+    let last = nums.pop()   // Some(30)
+    let _ = last
+}
+```
+
+---
+
+## 2. `Slice<T>`, `MutSlice<T>`, and `StrView` — Zero-Copy Views
+
+**Use slices and `StrView` to pass data into functions without allocating or copying.**
+
+### How they work internally
+A slice is just two values on the stack — `(ptr, len)` (16 bytes on 64-bit targets):
+- **`Slice<T>`:** read-only borrowed view into a `Vec<T>`, fixed array, or `region` arena.
+- **`MutSlice<T>`:** mutable borrowed view (`mut buf`).
+- **`StrView`:** zero-allocation ASCII/UTF-8 byte view (`std.str`) with helpers like `trim_ascii()`, `has_prefix()`, and `slice()`.
+
+```text
+use std.vec
+
+fn sum(items: Slice<i32>) -> i32 {
+    var total: i32 = 0
+    for x in items {
+        total += x
+    }
+    return total
+}
+
+fn main() {
+    var v = Vec<i32>.new()
+    v.push(1)
+    v.push(2)
+    v.push(3)
+    let s = sum(v.as_slice())
+    assert(s == 6)
+}
+```
+
+---
+
+## 3. `String` — Owned Growable Text
+
+**Use `String` when building or storing text whose length changes at runtime.**
+
+### How it works internally
+`String` has the same `(ptr, len, cap)` layout as `Vec<u8>`, plus a trailing `0_u8` null terminator so `s.as_str()` passes directly to C APIs without copying.
+
+```text
+use std.str
+
+fn main() {
+    var s = String.from_str("hello")
+    s.push_byte(32_u8) // ' '
+    s.push_str("zev")
+    assert(str.eq(s.as_str(), "hello zev"))
+}
+```
+
+---
+
+## 4. `HashMap<K, V>` — Key → Value Lookup
+
+**Use `HashMap<K, V>` when you look up values by key** (e.g. `"port" -> 8080`, `user_id -> Score`).
+
+### Why not scan a `Vec`?
+Searching a `Vec` checks items one by one (**O(n)**). `HashMap` jumps directly to the bucket in **O(1)** average time.
+
+### How it works internally
+Zev's `HashMap<K, V>` uses **open addressing with linear probing**:
+1. Requires `K` to implement `Hash` (`std.hash`) and `Eq` (`std.cmp`) — built-in for `i32`, `i64`, `u32`, `u64`, `usize`, `u8`, `bool`, `char`, `str`, and `String`.
+2. Computes `slot = key.hash() % cap`.
+3. Each slot has a state byte (`0` = empty, `1` = occupied, `2` = tombstone/deleted).
+4. On collision, it probes `slot + 1, slot + 2, ...` until it finds a matching key (`keys[idx].eq(key)`) or an empty slot.
+5. When `count + tombs` exceeds 50% of `cap`, it rehashes into a clean table so lookups stay fast.
+
+```text
+use std.hashmap
+use std.io
+
+fn main() {
+    var ports = HashMap<str, i32>.new()
+    ports.insert("http", 80)
+    ports.insert("https", 443)
+
+    io.println(ports.get_or("https", -1)) // 443
+    let _ = ports.remove("http")
+    assert(not ports.contains("http"))
+}
+```
+
+---
+
+## 5. `HashSet<T>` — Unique Membership Bag
+
+**Use `HashSet<T>` when you only care whether an item exists** (deduplication, visited IDs, tag sets).
+
+### How it works internally
+`HashSet<T>` (`std.hashset`) wraps `HashMap<T, u8>` with the same `O(1)` average `insert`, `contains`, and `remove` guarantees.
+
+```text
+use std.hashset
+
+fn main() {
+    var seen = HashSet<str>.new()
+    assert(seen.insert("alpha"))     // true (newly added)
+    assert(not seen.insert("alpha")) // false (already present)
+    assert(seen.contains("alpha"))
+}
+```
+
+---
+
+## 6. `VecDeque<T>` — Ring Buffer (`std.vecdeque`)
+
+**Use `VecDeque<T>` when you need `O(1)` `push_front` / `pop_front` as well as `push_back` / `pop_back`.**
+
+`VecDeque<T>` stores elements in a power-of-two contiguous ring buffer (`ptr`, `head`, `len`, `cap`), wrapping indices with bitmasks instead of shifting elements on `pop_front`.
+
+```text
+use std.vecdeque
+
+fn main() {
+    var dq = VecDeque<i32>.new()
+    dq.push_back(2)
+    dq.push_front(1)
+    assert(dq.pop_front().unwrap() == 1)
+    assert(dq.pop_back().unwrap() == 2)
+}
+```
+
+---
+
+## 7. `BinaryHeap<T>` — Max-Heap Priority Queue (`std.binaryheap`)
+
+**Use `BinaryHeap<T>` when you always want the largest element (`Ord`) first in `O(log n)`.**
+
+```text
+use std.binaryheap
+
+fn main() {
+    var h = BinaryHeap<i32>.new()
+    h.push(10)
+    h.push(50)
+    h.push(30)
+    assert(h.pop().unwrap() == 50)
+}
+```
+
+---
+
+## Coming in Future Releases (`v0.1.1+`)
+- **`BTreeMap<K, V>` / `BTreeSet<T>`:** Sorted maps and sets for range queries and deterministic ordered iteration.

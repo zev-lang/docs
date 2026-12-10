@@ -1,0 +1,90 @@
+---
+title: Error Handling & Contracts
+description: "Typed error unions (T ! E), ? propagation, match, LIFO defer cleanup, and requires/ensures contracts."
+---
+
+Zev has **no exceptions** and **no hidden control flow**. Every function that can fail declares its error type right in its return signature: `T ! E`.
+
+> **What is an Error Union (`T ! E`)?**
+> A `T ! E` is a zero-allocation tagged union on the stack that holds either a success value `ok(T)` or an error value `err(E)`. Unlike exceptions, errors cannot be silently ignored—you must either propagate them with `?` or handle them with `match`.
+
+## Returning `ok(v)` and `err(e)`
+
+```text
+enum ConfigError {
+    EmptyPath,
+    InvalidPort,
+}
+
+fn validate_port(port: i32) -> u16 ! ConfigError {
+    if port <= 0 or port > 65535 {
+        return err(ConfigError.InvalidPort)
+    }
+    return ok(port as u16)
+}
+```
+
+- `ok(value)` wraps the success value (`T`).
+- `err(error)` wraps the error value (`E`).
+- Even functions that only return success-or-error with no payload use `() ! MyError` and `return ok(())`.
+
+## Propagating Errors with `?`
+
+Append `?` to any call returning `T ! E` whose error type matches (or converts cleanly within) the enclosing function's `E`:
+
+```text
+fn double_port(port: i32) -> u16 ! ConfigError {
+    let p = validate_port(port)?
+    if (p as i32) * 2 > 65535 {
+        return err(ConfigError.InvalidPort)
+    }
+    return ok((p * 2) as u16)
+}
+```
+
+If `validate_port(port)` returns `err(e)`, `?` immediately returns `err(e)` from `double_port`—after running any pending `defer` blocks.
+
+## Handling Errors with `match`
+
+```text
+fn main() {
+    match double_port(4000) {
+        ok(port) => io.println(port),
+        err(ConfigError.EmptyPath) => io.println("empty path"),
+        err(ConfigError.InvalidPort) => io.println("port out of range"),
+    }
+}
+```
+
+## Cleanup with `defer`
+
+`defer` registers a statement or block to run when the current scope exits—whether by normal `return`, `?` error propagation, or loop `break`. Multiple `defer` statements execute in **LIFO (last-in, first-out)** order:
+
+```text
+use std.fs
+
+fn inspect_file(path: str) -> usize ! fs.FsError {
+    defer io.println("finished inspect_file")
+    let content = fs.read_to_string(path)?
+    return ok(content.len())
+}
+```
+
+## Contracts (`requires` & `ensures`)
+
+For invariants that should be checked during development/testing, functions can declare preconditions (`requires`) and postconditions (`ensures`):
+
+```text
+use std.io
+
+fn divide(a: i32, b: i32) -> i32
+    requires b != 0
+    ensures result -> result * b <= a
+{
+    return a / b
+}
+
+fn main() {
+    io.println(divide(20, 4)) // 5
+}
+```

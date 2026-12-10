@@ -1,0 +1,81 @@
+---
+title: Networking, JSON, Packages & FFI
+description: "API reference for std.net, std.json, std.pkg, and std.ffi."
+---
+
+## `std.net` — TCP, HTTP & `EventLoop`
+
+```text
+pub enum NetError {
+    InvalidLoop,
+    SyscallFailed,
+    InvalidStatus,
+}
+```
+
+### Functions & Types
+- `set_nonblocking(fd: i32) -> () ! NetError`
+- **`EventLoop`**:
+  - `EventLoop.new() -> Self ! NetError`
+  - `is_valid(self) -> bool`
+  - `add(self, fd: i32, events: u32) -> () ! NetError`
+  - `modify(self, fd: i32, events: u32) -> () ! NetError`
+  - `remove(self, fd: i32) -> () ! NetError`
+  - `wait(self, mut fds: MutSlice<i32>, mut events: MutSlice<u32>, timeout_ms: i32) -> usize ! NetError`
+  - `close(mut self)` (also runs on `Drop`)
+- **HTTP Helpers**:
+  - `pub struct HttpRequest { method: Slice<u8>, path: Slice<u8>, body: Slice<u8> }`
+  - `parse_http_request(raw: Slice<u8>) -> HttpRequest`
+  - `parse_http_status(raw: Slice<u8>) -> i32 ! NetError`
+  - `send_http_200(conn: TcpStream, body: str)`, `send_http_404(conn: TcpStream)`
+- Built-in TCP sockets: `TcpListener.bind(...)`, `accept()`, `local_port()`, `TcpStream.connect(...)`.
+
+---
+
+## `std.json` — Zero-Copy JSON Extraction
+
+```text
+pub enum JsonError {
+    KeyNotFound,
+    InvalidValue,
+}
+```
+
+- `has_key(json: Slice<u8>, key: str) -> bool`
+- `get_int(json: Slice<u8>, key: str) -> i64 ! JsonError`
+- `get_bool(json: Slice<u8>, key: str) -> bool ! JsonError`
+- `get_str(json: Slice<u8>, key: str) -> Slice<u8> ! JsonError`
+
+```text
+use std.json
+
+fn read_port(raw: Slice<u8>) -> i64 ! json.JsonError {
+    let port = json.get_int(raw, "port")?
+    return ok(port)
+}
+```
+
+---
+
+## `std.pkg` — `zev.mod` Manifest Parser
+
+- `ModFile.parse(src: str) -> ModFile ! ModError`
+- `ModFile.load(file_path: str) -> ModFile ! ModError`
+- `ModFile.discover(start_dir: str) -> ModFile ! ModError`
+- Accessors: `module_name()`, `package_name()`, `package_version()`, `default_target()`, `entry()`, `opt()`, `dep_count()`, `member_count()`, `dep_name(idx)`, `member_name(idx)`, `has_dep(name)`.
+
+---
+
+## `std.encoding` — Hex & Base64
+
+- `pub enum EncodingError { InvalidLength, InvalidChar }`
+- `hex_encode(data: Slice<u8>) -> String`, `hex_decode(hex: Slice<u8>) -> Vec<u8> ! EncodingError`
+- `base64_encode(data: Slice<u8>) -> String`, `base64_decode(b64: Slice<u8>) -> Vec<u8> ! EncodingError`
+
+---
+
+## `std.ffi` — C ABI Types & Unsafe Memory
+
+- **Type aliases:** `c_int`, `c_uint`, `c_long`, `c_ulong`, `c_size`, `c_char`, `c_str`
+- **Safe pointer helpers:** `null_u8() -> *mut u8`, `is_null(p: *u8) -> bool`, `is_null_mut(p: *mut u8) -> bool`
+- **`unsafe` raw allocators:** `alloc(bytes: usize) -> *mut u8`, `realloc_bytes(ptr: *mut u8, bytes: usize) -> *mut u8`, `free_bytes(ptr: *mut u8)`, `copy_bytes(dst: *mut u8, src: *u8, n: usize) -> *mut u8`

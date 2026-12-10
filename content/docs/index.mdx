@@ -1,0 +1,87 @@
+---
+title: Introduction & Quick Start
+description: Install zev, scaffold a project, and run your first Zev program.
+---
+
+Zev is a 64-bit, little-endian, memory-safe systems language targeting CPU, SIMD, and experimental GPU (Vulkan Compute) workloads.
+
+## Install `zev`
+
+**Linux & macOS:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/zev-lang/zev/main/installer/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/zev-lang/zev/main/installer/install.ps1 | iex
+```
+
+**Docker:**
+```bash
+docker run --rm -v "$PWD:/workspace" ghcr.io/zev-lang/zev:latest --help
+```
+
+**From source** (inside the `zev` repository root):
+```bash
+cargo install --path compiler/zev-cli
+```
+
+To upgrade an existing installation later, run `zev upgrade`.
+
+## Create Your First Project
+
+```bash
+zev new hello_zev
+cd hello_zev
+zev run
+zev test
+zev build --release
+```
+
+`zev new` (or `zev init` in an existing directory) creates a `zev.mod` manifest and `src/main.zev`:
+
+```zev
+use std.io
+
+fn greet(n: i32) -> i32 {
+    return n + 1
+}
+
+fn main() {
+    io.println(greet(41))
+}
+
+@test
+fn test_greet() {
+    assert(greet(41) == 42)
+}
+```
+
+## Project Manifest (`zev.mod`)
+
+```text
+module hello_zev
+
+package {
+    name: "hello_zev",
+    version: "0.1.0",
+}
+
+targets {
+    default: native,
+}
+
+artifacts {
+    bin "hello_zev" {
+        entry: "src/main.zev",
+        opt: debug,
+    },
+}
+
+// dependencies {
+//     "mylib": { path: "../mylib" },
+// }
+```
+
+When a `zev.mod` is present, `zev build`, `zev run`, `zev test`, `zev bench`, `zev check`, `zev fmt`, and `zev doc` work with zero file arguments.

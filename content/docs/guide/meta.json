@@ -1,0 +1,11 @@
+{
+  "title": "Language Guide",
+  "pages": [
+    "syntax",
+    "keywords",
+    "errors",
+    "memory",
+    "generics-traits",
+    "concurrency-hardware"
+  ]
+}

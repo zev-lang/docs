@@ -1,0 +1,90 @@
+---
+title: Concurrency, SIMD & GPU
+description: Structured concurrency with task.scope, SIMD vectors, and experimental Vulkan @gpu kernels.
+---
+
+Zev targets modern multicore CPUs and SIMD lanes, with experimental Vulkan GPU compute support.
+
+> **New to Zev's concurrency & hardware terms?**
+> - **No function coloring (`task.scope`)**: You don't need `async`/`await` keywords or separate async/sync versions of your functions. Tasks spawned inside `task.scope` are guaranteed to finish before the scope exits.
+> - **`Channel<T>`**: A thread-safe bounded FIFO queue for passing values between concurrent tasks.
+> - **`Simd<N, T>`**: A fixed-width hardware vector of `N` lanes of type `T` (e.g., `Simd<4, f32>`).
+> - **`@gpu` & Target Isolation (`E0302`)**: `@gpu` marks a kernel that runs on GPU compute lanes (or multi-threaded CPU fallback). Target isolation ensures `@gpu` kernels never accidentally call CPU-only host APIs (`io`, `fs`, `net`, `Arena`).
+
+## Structured Concurrency (`task.scope` & `Channel<T>`)
+
+Spawn parallel workers inside `task.scope` and collect results over a `Channel<T>`:
+
+```text
+use std.io
+
+fn main() {
+    let ch = Channel<i64>.new(4)
+    task.scope(|s| {
+        s.spawn(|| ch.send(20))
+        s.spawn(|| ch.send(22))
+    })
+    ch.close()
+
+    var total: i64 = 0
+    while true {
+        match ch.recv() {
+            Some(v) => { total += v },
+            None => break,
+        }
+    }
+    io.println(total) // 42
+}
+```
+
+## SIMD Vectors (`Simd<N, T>`)
+
+`Simd<N, T>` maps directly to LLVM vector types for portable data-parallel math:
+
+```text
+use std.io
+
+fn main() {
+    let a = Simd<4, f32>.splat(2.0)
+    let b = Simd<4, f32>.splat(3.0)
+    let sum = (a + b).reduce_add()
+    io.println(sum) // 20.0
+}
+```
+
+## GPU Compute (`@gpu` + `DeviceSlice<T>`, Experimental in `v0.1`)
+
+> **Experimental:** `@gpu` compute in `v0.1` uses `glslangValidator` + Vulkan (`libvulkan`) for SPIR-V GPU execution, and automatically falls back to multi-threaded CPU execution (`zev_gpu_parallel_for`) when Vulkan is unavailable.
+
+Each thread in a `@gpu` kernel reads its linear index with `gpu.global_id()` and writes to a `DeviceSlice<T>`:
+
+```text
+use std.io
+
+@gpu
+fn scale_add(inp: DeviceSlice<i32>, mut out: DeviceSlice<i32>, mul: i32, add: i32) {
+    let i = gpu.global_id()
+    if i < out.len() {
+        out[i] = inp[i] * mul + add
+    }
+}
+
+fn main() {
+    let dev = gpu.default_device()
+    region r = Arena.new(4096) {
+        var host_in = r.alloc<i32>(4)
+        host_in[0] = 2
+        host_in[1] = 4
+
+        let d_in = dev.upload(host_in)
+        var d_out = dev.alloc<i32>(4)
+        dev.launch(scale_add, 4, d_in, mut d_out, 3, 4)
+        let host_out = d_out.download(r)
+
+        io.println(host_out[0]) // 10
+        io.println(host_out[1]) // 16
+    }
+}
+```
+
+Target isolation (`E0302`) prevents calling CPU-only host APIs (`io`, `fs`, `net`, `Arena`, `task`) inside `@gpu` functions.

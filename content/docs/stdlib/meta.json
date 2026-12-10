@@ -1,0 +1,11 @@
+{
+  "title": "Standard Library",
+  "pages": [
+    "index",
+    "collections",
+    "core-types",
+    "io-fmt",
+    "fs-os-process",
+    "net-json-ffi"
+  ]
+}

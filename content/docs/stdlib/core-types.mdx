@@ -1,0 +1,102 @@
+---
+title: Core, Strings & Math
+description: "API reference for std.option, std.str, std.bytes, std.cmp, std.hash, std.math, std.algo, std.mem, and std.rand."
+---
+
+## `std.option` — Optional Values
+
+`Option<T>` represents a value that may or may not be present without null pointers.
+
+```text
+pub enum Option<T> {
+    Some(T),
+    None,
+}
+```
+
+| Method | Signature | Notes |
+| :--- | :--- | :--- |
+| `Option<T>.some` | `(v: T) -> Self` | Construct `Some(v)` |
+| `Option<T>.none` | `() -> Self` | Construct `None` |
+| `is_some` | `(self) -> bool` | True if `Some` |
+| `is_none` | `(self) -> bool` | True if `None` |
+| `unwrap_or` | `(move self, fallback: T) -> T` | Consumes `Option`, returns inner value or `fallback` |
+| `unwrap` | `(move self) -> T` | Consumes `Option`, traps on `None` |
+
+---
+
+## `std.str` — `String`, `StrView` & `str` Helpers
+
+- **`str`**: Immutable UTF-8/C-string literal slice (`"hello"`).
+- **`StrView`**: Zero-copy borrowed view over `Slice<u8>` (no heap allocation).
+- **`String`**: Owned, growable, null-terminated heap string with automatic `Drop`.
+
+### `str` Functions
+- `len(s: str) -> usize`
+- `is_empty(s: str) -> bool`
+- `eq(a: str, b: str) -> bool`
+- `starts_with(s: str, prefix: str) -> bool`
+- `ends_with(s: str, suffix: str) -> bool`
+- `contains(haystack: str, needle: str) -> bool`
+- `split(s: str, delim: str) -> Vec<StrView>`
+- `dup_cstr(s: str) -> *mut u8`, `dup_range(src: *u8, start: usize, end: usize) -> *mut u8`, `free_cstr(p: *mut u8)`
+
+### `StrView` Methods
+- `StrView.from_slice(s: Slice<u8>) -> Self`, `StrView.from_str(s: str) -> Self`
+- `len(self) -> usize`, `is_empty(self) -> bool`, `as_bytes(self) -> Slice<u8>`
+- `byte_at(self, idx: usize) -> u8`
+- `slice(self, start: usize, end: usize) -> Self`
+- `eq_view(self, other: StrView) -> bool`, `has_prefix(self, prefix: StrView) -> bool`, `has_suffix(self, suffix: StrView) -> bool`, `contains_view(self, needle: StrView) -> bool`
+- `starts_with(self, prefix: str) -> bool`, `ends_with(self, suffix: str) -> bool`, `contains(self, needle: str) -> bool`
+- `split_once(self, delim: str) -> (StrView, StrView)`, `split(self, delim: str) -> Vec<StrView>`
+- `trim_ascii(self) -> Self`
+
+### `String` Methods
+- `String.new() -> Self`, `String.with_capacity(min_cap: usize) -> Self`, `String.from_str(s: str) -> Self`, `String.from_raw(p: *mut u8, n: usize, cap: usize) -> Self`
+- `len(self) -> usize`, `as_str(self) -> str`, `as_bytes(self) -> Slice<u8>`, `as_view(self) -> StrView`
+- `push_byte(mut self, b: u8)`, `push_str(mut self, s: str)`, `reserve(mut self, additional: usize)`, `clear(mut self)`
+- `free_buf(mut self)` (also called automatically by `Drop`)
+
+```text
+use std.str
+
+fn main() {
+    var s = str.String.from_str("hello")
+    s.push_str(", zev!")
+    assert(str.starts_with(s.as_str(), "hello"))
+}
+```
+
+---
+
+## `std.bytes` — Byte Slice Utilities
+
+- `eq(a: Slice<u8>, b: Slice<u8>) -> bool`
+- `starts_with(haystack: Slice<u8>, prefix: Slice<u8>) -> bool`
+- `ends_with(haystack: Slice<u8>, suffix: Slice<u8>) -> bool`
+- `count_byte(haystack: Slice<u8>, target: u8) -> usize`, `find_byte(haystack: Slice<u8>, target: u8) -> i64`, `find(haystack: Slice<u8>, needle: Slice<u8>) -> i64`, `contains(haystack: Slice<u8>, needle: Slice<u8>) -> bool`
+- `split_once(s: Slice<u8>, delim: str) -> (Slice<u8>, Slice<u8>)`, `split_once_bytes(s: Slice<u8>, delim: Slice<u8>) -> (Slice<u8>, Slice<u8>)`, `split(s: Slice<u8>, delim: Slice<u8>) -> Vec<Slice<u8>>`
+
+---
+
+## `std.cmp` & `std.hash` — Comparison & Hashing Traits
+
+- **`std.cmp`**:
+  - `pub enum Ordering { Less, Equal, Greater }`
+  - `pub trait Eq { fn eq(self, other: Self) -> bool }`
+  - `pub trait Ord { fn cmp(self, other: Self) -> Ordering }`
+  - Built-in `Eq`/`Ord` implementations for `i32`, `i64`, `u32`, `u64`, `usize`, `u8`, `char` (plus `Eq` for `bool`, `str`, `String`).
+- **`std.hash`**:
+  - `pub trait Hash { fn hash(self) -> u64 }`
+  - Built-in `Hash` implementations for `i32`, `i64`, `u32`, `u64`, `usize`, `u8`, `bool`, `char`, `str`, `String`.
+
+---
+
+## `std.math`, `std.algo`, `std.mem`, `std.rand`
+
+| Module | Functions & Types |
+| :--- | :--- |
+| `std.math` | `abs_i32`, `min_i32`, `max_i32`, `clamp_i32`, `gcd_u64`, `pi()`, `sqrt_f64`, `pow_f64`, `sin_f64`, `cos_f64`, `floor_f64`, `ceil_f64`, `is_nan`, `is_finite`, `count_ones_u64`, `leading_zeros_u64`, `trailing_zeros_u64` |
+| `std.algo` | `sum_i32`, `is_sorted_i32`, `min_i32_slice`, `max_i32_slice`, `binary_search_i32`, `reverse_i32`, `sort_i32` |
+| `std.mem` | `kb`, `mb`, `align_up`, `is_aligned`, `zero_u8`, `copy_u8`, `fill_u8`, `swap_at<T>`, `replace_at<T>` |
+| `std.rand` | `Rng.new(seed: u64) -> Rng`, `next_u64(mut self) -> u64`, `range_u32(mut self, lo: u32, hi: u32) -> u32` |

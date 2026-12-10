@@ -1,0 +1,80 @@
+---
+title: I/O & Formatting
+description: "API reference for std.io, std.fmt, std.console, and built-in io.print/println."
+---
+
+## `std.io` — Streams, Traits & Buffered I/O
+
+`std.io` provides standard stream handles (`Stdin`, `Stdout`, `Stderr`), `Read` / `Write` traits, and buffered `BufReader` / `BufWriter` wrappers with automatic `Drop`.
+
+### Error Type
+```text
+pub enum IoError {
+    UnexpectedEof,
+    WriteZero,
+    OutOfMemory,
+    Failed,
+}
+```
+
+### Traits & Handles
+- `pub trait Read { fn read(mut self, mut buf: MutSlice<u8>) -> usize ! IoError }`
+- `pub trait Write { fn write(mut self, buf: Slice<u8>) -> usize ! IoError; fn flush(mut self) -> () ! IoError }`
+- `stdin() -> Stdin` (implements `Read`)
+- `stdout() -> Stdout` (implements `Write`)
+- `stderr() -> Stderr` (implements `Write`)
+
+### Buffered I/O
+- **`BufReader`**:
+  - `BufReader.new(fd: i32) -> Self`
+  - `read_line(mut self) -> String ! IoError`
+  - `free_buf(mut self)` (also runs on `Drop`)
+- **`BufWriter`**:
+  - `BufWriter.new(fd: i32) -> Self`
+  - `write_bytes(mut self, data: Slice<u8>) -> () ! IoError`
+  - `write_str(mut self, s: str) -> () ! IoError`
+  - `flush(mut self) -> () ! IoError`
+  - `free_buf(mut self)` (flushes/frees on `Drop`)
+
+```text
+use std.io
+
+fn main() {
+    var out = io.BufWriter.new(1)
+    let _ = out.write_str("buffered line\n")
+    let _ = out.flush()
+}
+```
+
+---
+
+## `std.fmt` — Formatting & `Display`
+
+`std.fmt` defines `Display` and `Format` traits plus fast integer and floating-point formatters (`%.15g` precision for `f64`).
+
+- `pub trait Display { fn fmt_string(self) -> String }`
+- `pub trait Format { fn format_to(self, mut buf: String) -> String }`
+- `format_i64(v: i64) -> String`
+- `format_u64(v: u64) -> String`
+- `format_f64(v: f64) -> String`
+- Built-in `Display` implementations for `i32`, `i64`, `u32`, `u64`, `usize`, `bool`, `f64`, and `str`.
+
+```text
+use std.fmt
+
+fn main() {
+    let n = fmt.format_i64(-42)
+    let pi = fmt.format_f64(3.14159)
+    io.println(n.as_str())
+    io.println(pi.as_str())
+}
+```
+
+---
+
+## `std.console` — Terminal Output & Line Input
+
+- `print(s: str)`, `println(s: str)`
+- `eprint(s: str)`, `eprintln(s: str)`
+- `info(msg: str)`, `success(msg: str)`, `warn(msg: str)`, `error(msg: str)`
+- `read_line() -> String`

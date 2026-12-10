@@ -1,0 +1,33 @@
+---
+title: Standard Library Overview
+description: "Complete guide to Zev v0.1's 31 std/src/*.zev modules and built-in compiler primitives."
+---
+
+Import any standard library module with `use std.<module>`. All fallible I/O, filesystem, OS, process, JSON, time, and network APIs in `v0.1` return typed `T ! E` error unions.
+
+## Modules by Category
+
+| Category | Modules | What You Get |
+| :--- | :--- | :--- |
+| **Collections** | `std.vec`, `std.vecdeque`, `std.binaryheap`, `std.hashmap`, `std.hashset` | Growable `Vec<T>`, `VecDeque<T>` ring buffer, `BinaryHeap<T>`, generic `HashMap<K, V>`, and `HashSet<T>` |
+| **Core & Math** | `std.option`, `std.str`, `std.bytes`, `std.math`, `std.algo`, `std.cmp`, `std.hash`, `std.mem`, `std.rand` | `Option<T>`, `String`, `StrView`, byte slices, traits (`Eq`, `Ord`, `Hash`), algorithms, RNG |
+| **I/O, Logging & Formatting** | `std.io`, `std.log`, `std.fmt`, `std.console` | `Read`/`Write` traits, `BufReader`/`BufWriter`, leveled logging (`Level`), `Display`/`Format`, `format_f64`, colored console |
+| **Filesystem, OS & Process** | `std.fs`, `std.path`, `std.os`, `std.env`, `std.cli`, `std.process`, `std.time` | Files/dirs (`FsError`), paths, `cwd`/`env` (`OsError`), subprocesses (`ProcessError`), `Instant`, `TimeError` |
+| **Concurrency & Sync** | `std.sync` | `MemoryOrder`, `AtomicI64`, `AtomicUsize`, `AtomicBool`, `Mutex<T>`, `RwLock<T>`, `Condvar` |
+| **Networking, JSON & FFI** | `std.net`, `std.json`, `std.encoding`, `std.pkg`, `std.ffi` | `EventLoop`, `TcpListener`/`TcpStream`, HTTP, JSON, Hex/Base64, `zev.mod` parser, `unsafe` C FFI |
+
+## Built-in Compiler Modules
+
+Available in every `.zev` file without `use std.*`:
+
+- **`io`**: `io.print(val)` and `io.println(val)` for quick console output.
+- **`task`**: `task.scope(|s| ...)` and `Channel<T>` for structured concurrency.
+- **`gpu`** *(experimental)*: `gpu.default_device()`, `gpu.global_id()` for `@gpu` kernels.
+
+## Running Standard Library Tests
+
+All 31 `std/src/*.zev` modules include self-contained `@test` suites:
+
+```bash
+zev test std
+```

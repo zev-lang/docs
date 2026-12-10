@@ -1,0 +1,89 @@
+---
+title: Keywords & Operators
+description: "Complete list of all 42 Zev v0.1 keywords, operators, and attributes."
+---
+
+Every keyword in Zev `v0.1` is lowercase (except `Self`), reserved, and has a single unambiguous role.
+
+## Keywords by Category (42 Total)
+
+### Bindings, Types & Declarations
+| Keyword | Role |
+| :--- | :--- |
+| `let` | Immutable local binding (`let x = 10`) |
+| `var` | Mutable local binding (`var count = 0`) |
+| `const` | Compile-time constant (`const MAX: usize = 1024`) |
+| `fn` | Function declaration (`fn add(a: i32, b: i32) -> i32`) |
+| `struct` | Product type (`struct Point { x: i32, y: i32 }`) |
+| `enum` | Tagged sum type (`enum Status { Ready, Code(i32) }`) |
+| `trait` | Interface contract (`trait Display { ... }`) |
+| `impl` | Methods or trait implementation (`impl Point`, `impl Display for Point`) |
+| `type` | Type alias (`type UserId = u64`) |
+| `self` | Receiver parameter in `impl` methods |
+| `Self` | Enclosing type inside `impl` or `trait` |
+| `true`, `false` | Boolean literals (`bool`) |
+| `union` | Reserved for C/tagged unions |
+| `comptime` | Reserved for compile-time evaluation blocks |
+
+### Control Flow & Error Handling
+| Keyword | Role |
+| :--- | :--- |
+| `if`, `else` | Conditional branch / expression |
+| `match` | Exhaustive pattern matching (`match res { ok(v) => ..., err(e) => ... }`) |
+| `for`, `in` | Range or slice iteration (`for i in 0..10`, `for x in slice`) |
+| `while` | Condition-controlled loop |
+| `loop` | Infinite loop (exit with `break`) |
+| `break`, `continue` | Loop exit / next iteration |
+| `return` | Return from function |
+| `defer` | Run cleanup in LIFO order on scope exit (`return`, `?`, `break`) |
+
+### Ownership, Intents & Memory Safety
+| Keyword | Role |
+| :--- | :--- |
+| `mut` | Mutable parameter / call-site intent (`foo(mut x)`) and raw pointer `*mut T` |
+| `move` | Ownership-transfer parameter / call-site intent (`consume(move x)`) |
+| `region` | Scoped `O(1)` arena block (`region scratch = Arena.new(4096) { ... }`) |
+| `view` | Region-bound non-escaping borrow (`view<R> Slice<u8>`) |
+| `unsafe` | Required for `extern "c"` FFI calls and raw pointer operations |
+| `extern` | Foreign C ABI declarations (`extern "c" { ... }`) |
+
+### Logical Operators & Casts
+| Keyword | Role |
+| :--- | :--- |
+| `and` | Short-circuit logical AND (replaces `&&`) |
+| `or` | Short-circuit logical OR (replaces `\|\|`) |
+| `not` | Logical NOT (replaces `!`) |
+| `as` | Explicit cast (`x as u64`, or `x as? u32` fallible narrowing cast) |
+
+### Modules, Visibility & Contracts
+| Keyword | Role |
+| :--- | :--- |
+| `module` | Package/file module declaration (`module my_app`) |
+| `use` | Import module (`use std.fs`) |
+| `pub` | Export item (`pub fn`, `pub struct`, `pub enum`) |
+| `requires` | Function precondition contract |
+| `ensures` | Function postcondition contract |
+| `where` | Reserved for generic constraint clauses |
+
+---
+
+## Operators & Punctuation
+
+| Category | Operators |
+| :--- | :--- |
+| **Arithmetic** | `+`, `-`, `*`, `/`, `%` (and `+=`, `-=`, `*=`, `/=`, `%=`) |
+| **Comparison** | `==`, `!=`, `<`, `<=`, `>`, `>=` |
+| **Bitwise** | `&`, `\|`, `^`, `~`, `<<`, `>>` |
+| **Logical** | `and`, `or`, `not` |
+| **Error Unions** | `T ! E` (type), `?` (propagate), `ok(v)` / `err(e)` |
+| **Ranges** | `start..end` (exclusive), `start..=end` (inclusive) |
+| **Pipeline & Arrows** | `\|>` (`x \|> f(y)` -> `f(x, y)`), `->` (return type), `=>` (`match` arm) |
+
+---
+
+## Common Attributes (`@...`)
+
+- `@test` — Marks a zero-arg test function run by `zev test`
+- `@bench` — Marks a benchmark function run by `zev bench`
+- `@repr("c")` — C-compatible struct field layout for FFI
+- `@gpu` *(experimental)* — Marks a GPU compute kernel

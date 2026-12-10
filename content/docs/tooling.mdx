@@ -1,0 +1,56 @@
+---
+title: CLI, Diagnostics & Tooling
+description: Using the zev CLI, miette diagnostics, LSP/JSON-RPC daemon, LLVM IR emission, and VS Code extension.
+---
+
+## `zev` CLI Commands
+
+### Project & Package Management
+| Command | Description |
+| :--- | :--- |
+| `zev new [dir] [--lib\|--workspace]` | Create a new Zev project with `zev.mod` and `src/main.zev` |
+| `zev init [dir] [--lib\|--workspace]` | Initialize a Zev project in an existing directory |
+| `zev add <path_or_git_url>` | Add a dependency to `zev.mod` and update `zev.lock` |
+| `zev update` | Refresh `zev.lock` pins and checksums |
+| `zev clean [--all]` | Remove `target/` artifacts (`--all` also clears the global build cache) |
+| `zev upgrade` | Upgrade the `zev` toolchain to the latest GitHub release |
+| `zev version` / `--version` | Print the installed `zev` version |
+
+### Build, Run, Test & Docs
+| Command | Description |
+| :--- | :--- |
+| `zev build [path]` | Build native binary via direct LLVM IR (`--release`, `--debug`, `--bin <name>`, `--march <arch>`, `--target <triple>`, `--locked`, `-l <lib>`, `-o <out>`) |
+| `zev build --lib` | Build C-ABI shared (`.so`/`.dylib`/`.dll`), static (`.a`), and header (`.h`) artifacts |
+| `zev build --emit-llvm` | Emit direct LLVM IR (`.ll`) |
+| `zev run [path] [-- <args...>]` | Compile and run a Zev program |
+| `zev check [path] [--json]` | Run semantic, ownership, and region-escape checks |
+| `zev test [path]` | Discover and run `@test` functions |
+| `zev bench [path]` | Run `@bench` benchmarks in release mode |
+| `zev doc [path] [-o <out>] [--stdout]` | Generate Markdown API docs from `///` comments |
+| `zev fmt [file] [--check] [--stdout]` | Format `.zev` files while preserving comments |
+| `zev explain <code>` | Explain a compiler diagnostic code (e.g. `zev explain E0202`) |
+
+Run `zev <command> --help` for per-command flags and usage.
+
+## Graphical Diagnostics (`miette`) & AI-Ready `--json`
+
+`zev` renders human-readable errors and warnings using `miette`, showing the exact source snippet, underlined span, error code (`E0001`–`E0404`), and actionable help hints.
+
+For editors and AI coding agents, `zev check --json` emits structured diagnostics including `code`, `category`, `span`, `hint`, and `suggested_ast_patch`.
+
+## Language Daemon (`zev serve` / `zev lsp`) & VS Code Extension
+
+`zev serve` speaks line-delimited JSON-RPC over stdio (`check`, `inspect`, `definition`, `symbols`, `complete`, `shutdown`), and `zev lsp` provides Language Server Protocol support. Both power the VS Code extension in `editors/vscode-zev`.
+
+To install the VS Code extension locally from the Zev repository root:
+
+```bash
+mkdir -p ~/.vscode/extensions
+ln -s "$PWD/editors/vscode-zev" ~/.vscode/extensions/zev-lang
+```
+
+Then reload VS Code for `.zev` syntax highlighting, live diagnostics, hover inspection, formatting (`zev fmt`), and `Zev: Run` / `Zev: Build` / `Zev: Test` commands.
+
+## AI Coding Agent Skill (`zev-lang`)
+
+To give AI coding agents version-accurate Zev `v0.1` syntax, `std.*` APIs, and `zev` CLI rules, copy `.agents/skills/zev-lang/` from the Zev repository into your project's `.agents/skills/` directory.

@@ -1,0 +1,129 @@
+---
+title: Filesystem, OS & Process
+description: "API reference for std.fs, std.path, std.os, std.env, std.cli, std.process, and std.time."
+---
+
+## `std.fs` — Files & Directories
+
+All fallible filesystem functions return `T ! FsError`.
+
+```text
+pub enum FsError {
+    NotFound,
+    IoFailed,
+    InvalidPath,
+}
+```
+
+| Function | Signature | Description |
+| :--- | :--- | :--- |
+| `exists` | `(path: str) -> bool` | Check if path exists |
+| `is_dir` | `(path: str) -> bool` | Check if path is a directory |
+| `is_file` | `(path: str) -> bool` | Check if path is a regular file |
+| `mkdir_dir` | `(path: str) -> () ! FsError` | Create a single directory |
+| `mkdir_all` | `(path: str) -> () ! FsError` | Create directory and missing parents |
+| `rmdir_dir` | `(path: str) -> () ! FsError` | Remove empty directory |
+| `remove_file` | `(path: str) -> () ! FsError` | Delete a file |
+| `rename_file` | `(from: str, to: str) -> () ! FsError` | Rename or move a file |
+| `write_string` | `(path: str, content: str) -> () ! FsError` | Write string to file (creates/truncates) |
+| `read_bytes` | `(path: str, mut buf: MutSlice<u8>) -> usize ! FsError` | Read raw bytes into `buf` |
+| `read_to_string` | `(path: str) -> String ! FsError` | Read entire file into owned `String` |
+| `copy_file` | `(src: str, dst: str) -> () ! FsError` | Binary-safe file copy |
+| `list_dir` | `(path: str) -> String ! FsError` | Newline-separated directory entries |
+
+```text
+use std.fs
+
+fn read_cfg() -> String ! fs.FsError {
+    fs.write_string("/tmp/zev_cfg.txt", "hello")?
+    let text = fs.read_to_string("/tmp/zev_cfg.txt")?
+    fs.remove_file("/tmp/zev_cfg.txt")?
+    return ok(text)
+}
+```
+
+---
+
+## `std.path` — Path Manipulation
+
+- `is_abs(p: str) -> bool`
+- `join(a: str, b: str) -> String`
+- `filename(p: str) -> String`
+- `parent(p: str) -> String`
+- `extension(p: str) -> String`
+- `stem(p: str) -> String`
+
+---
+
+## `std.os`, `std.env` & `std.cli`
+
+### `std.os`
+- `pub enum OsError { NotFound, Failed }`
+- `pid() -> i32`
+- `cwd() -> String ! OsError`
+- `set_cwd(path: str) -> () ! OsError`
+- `env(name: str) -> str ! OsError`
+- `env_or(name: str, fallback: str) -> str`
+- `home_dir() -> str`, `temp_dir() -> str`
+- `exit_process(code: i32) -> !`
+
+### `std.env` & `std.cli`
+- `env.exit_code(code: i32)`, `env.has(name: str) -> bool`
+- Built-in `env.arg_count()`, `env.arg(i)`
+- `cli.has_flag(flag: str) -> bool`, `cli.get_opt(flag: str, fallback: str) -> str`
+
+---
+
+## `std.process` — Safe Subprocess Execution
+
+Subprocesses use `execvp`/`posix_spawn` argument arrays rather than shell interpolation.
+
+```text
+pub enum ProcessError {
+    SpawnFailed,
+    NonZeroExit(i32),
+    Signaled(i32),
+    InvalidCommand,
+}
+```
+
+- `run(cmd: str) -> i32 ! ProcessError`
+- `run_args(prog: str, args: Slice<str>) -> i32 ! ProcessError`
+- `output(cmd: str) -> String ! ProcessError`
+
+---
+
+## `std.time` — Clocks, Timers & Sleep
+
+- `pub enum TimeError { ClockFailed }`
+- `sleep_s(seconds: u32)` (handles `EINTR`)
+- `sleep_ms(ms: u64)` (nanosecond-precision sleep, handles `EINTR`)
+- `now_unix_s() -> i64 ! TimeError`
+- `now_ns() -> i64 ! TimeError`
+- `Instant`: monotonic clock timestamp (`CLOCK_MONOTONIC`) for elapsed time measurements:
+  - `Instant.now() -> Instant ! TimeError`
+  - `elapsed_ns(self) -> i64 ! TimeError`
+  - `elapsed_ms(self) -> i64 ! TimeError`
+
+---
+
+## `std.sync` — Atomics, Locks & Condition Variables
+
+- `pub enum MemoryOrder { Relaxed, Acquire, Release, AcqRel, SeqCst }`
+- `AtomicI64`, `AtomicUsize`, `AtomicBool`:
+  - `new(v)`, `load(ord)`, `store(val, ord)`, `compare_exchange(expected, desired, succ, fail)`
+  - `fetch_add` / `fetch_sub` (`AtomicI64`, `AtomicUsize`), `swap` (`AtomicI64`, `AtomicBool`)
+- `Mutex<T>`:
+  - `new(initial: T)`, `lock()`, `unlock()`, `raw_mutex() -> *mut u8`, `get() -> T`, `set(value: T)`
+- `RwLock<T>`:
+  - `new(initial: T)`, `read_lock()`, `write_lock()`, `unlock()`, `get() -> T`, `set(value: T)`
+- `Condvar`:
+  - `new()`, `wait(mtx_ptr: *mut u8)`, `signal()`, `broadcast()`
+
+---
+
+## `std.log` — Leveled Logging
+
+- `pub enum Level { Debug, Info, Warn, Error }`
+- `log(lvl: Level, msg: str)` — writes `[DEBUG]`/`[INFO]` to `stdout` and `[WARN]`/`[ERROR]` to `stderr`
+- Convenience wrappers: `debug(msg: str)`, `info(msg: str)`, `warn(msg: str)`, `error(msg: str)`
