@@ -8,7 +8,7 @@ draft: false
 
 Today we are excited to introduce **Zev v0.1.0** — the first public release of the Zev programming language and toolchain.
 
-Zev is built around a simple premise: **systems programmers shouldn't have to choose between C/Zig-level simplicity and Rust-level compile-time safety — or bolt on separate languages for SIMD and GPU compute**. Zev compiles directly to native machine code via LLVM IR, gives you deterministic **scoped `region` arenas** instead of `<'a>` lifetime annotations, enforces **explicit call-site intents (`mut` / `move`)**, and ships with a unified `zev` CLI, 31 standard library modules, and an LSP server out of the box.
+Zev is built around a simple premise: **systems programmers shouldn't have to choose between C/Zig-level simplicity and Rust-level compile-time safety — or bolt on separate languages for SIMD and GPU compute**. Zev compiles directly to native machine code via LLVM IR, gives you deterministic **scoped `region` arenas** instead of `<'a>` lifetime annotations, enforces **explicit call-site intents (`mut` / `move`)**, and ships with a unified `zev` CLI, 32 standard library modules, and an LSP server out of the box.
 
 ---
 
@@ -82,9 +82,9 @@ fn main() {
 ```zev
 use std.io
 
-view<R> struct SlicePair {
-    first: Slice<u8>,
-    second: Slice<u8>,
+struct SlicePair<region R> {
+    first: view<R> Slice<u8>,
+    second: view<R> Slice<u8>,
 }
 
 fn process(raw: Slice<u8>) {
@@ -105,7 +105,7 @@ use std.fs
 use std.io
 use std.json
 
-fn load_port(path: str) -> i64 ! fs.FsError {
+fn load_port(path: str) -> i64 ! FsError {
     defer io.println("config check complete")
     let raw = fs.read_to_string(path)?
     match json.get_int(raw.as_bytes(), "port") {
@@ -140,9 +140,9 @@ fn main() {
 }
 ```
 
-### 5. First-Class `Simd<N, T>` & `@gpu` Compute
+### 5. First-Class `Simd<N, T>` & Experimental `@gpu` Compute
 
-Write portable SIMD vectors with `Simd<N, T>` and parallel compute kernels with `@gpu` (targeting Vulkan SPIR-V via `glslangValidator` with automatic multi-threaded CPU fallback when no Vulkan device is present):
+Write portable SIMD vectors with `Simd<N, T>` and opt-in experimental parallel compute kernels with `@gpu` (targeting Vulkan SPIR-V via `glslangValidator` with automatic multi-threaded CPU fallback when no Vulkan device is present):
 
 ```zev
 @gpu
@@ -169,10 +169,10 @@ Zev ships as a single `zev` binary with everything integrated:
 
 ---
 
-## Batteries-Included Standard Library (`31` Modules)
+## Batteries-Included Standard Library (`32` Modules)
 
-Zev v0.1.0 includes 31 audited `std.*` modules covering:
-- **Core & Memory**: `std.option`, `std.cmp`, `std.mem`, `std.hash`, `std.math`, `std.rand`, `std.algo`
+Zev v0.1.0 includes 32 `std.*` modules covering:
+- **Core & Memory**: `std.option`, `std.cmp`, `std.mem`, `std.hash`, `std.math`, `std.rand`, `std.algo`, `std.iter`
 - **Collections**: `std.vec` (`Vec<T>`), `std.vecdeque` (`VecDeque<T>`), `std.hashmap` (`HashMap<K, V>`), `std.hashset` (`HashSet<T>`), `std.binaryheap` (`BinaryHeap<T>`), `std.bytes`, `std.str`
 - **I/O, System & Concurrency**: `std.io`, `std.fmt`, `std.console`, `std.log`, `std.fs`, `std.path`, `std.os`, `std.env`, `std.process`, `std.time`, `std.sync`, `std.cli`, `std.pkg`
 - **Networking, Data & FFI**: `std.net`, `std.json`, `std.encoding` (hex/base64), `std.ffi`
@@ -182,9 +182,9 @@ Zev v0.1.0 includes 31 audited `std.*` modules covering:
 ## Performance Snapshot
 
 Compiled with `zev build --release`, Zev produces **~16 KB** stripped native binaries with C/Rust-class runtime speed:
-- **Integer Loop (200M LCG)**: ~206–217 ms (on par with Rust and C)
-- **Recursive `fib(42)`**: ~606–653 ms (faster than Rust/Zig/C in our benchmark suite)
-- **`Vec<i64>` 5M push + sum**: ~29–33 ms (on par with Rust/Zig/C)
+- **Integer Loop (200M LCG)**: 206.3 ms (on par with Rust at 212.8 ms and C at 208.5 ms)
+- **Recursive `fib(42)`**: 605.8 ms (compared to 713.1 ms in Rust and 716.3 ms in C in our benchmark suite)
+- **`Vec<i64>` 5M push + sum**: 29.0 ms (on par with Rust at 30.3 ms and Zig at 31.8 ms)
 
 ---
 

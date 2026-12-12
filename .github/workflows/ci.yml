@@ -1,0 +1,35 @@
+name: Docs CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-snippets:
+    name: Verify Zev Docs Snippets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Checkout Zev compiler
+        uses: actions/checkout@v4
+        with:
+          repository: zev-lang/zev
+          path: _zev
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: _zev
+
+      - name: Build Zev CLI
+        working-directory: _zev
+        run: cargo build --bin zev
+
+      - name: Check Zev snippets in MDX
+        run: python3 scripts/check_snippets.py ./_zev/target/debug/zev

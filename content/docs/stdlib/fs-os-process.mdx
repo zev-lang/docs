@@ -74,22 +74,20 @@ fn read_cfg() -> String ! fs.FsError {
 
 ---
 
-## `std.process` — Safe Subprocess Execution
+## `std.process` — Subprocess Execution
 
-Subprocesses use `execvp`/`posix_spawn` argument arrays rather than shell interpolation.
+`process.run(cmd)` and `process.output(cmd)` execute `cmd` through the system shell (`system()` / `popen()`), so avoid passing untrusted user input directly to them. Use `process.run_args(prog, args)` for direct argument-array execution (`execvp` / `posix_spawn`) without shell interpolation.
 
 ```text
 pub enum ProcessError {
     SpawnFailed,
-    NonZeroExit(i32),
-    Signaled(i32),
-    InvalidCommand,
+    OutOfMemory,
 }
 ```
 
-- `run(cmd: str) -> i32 ! ProcessError`
-- `run_args(prog: str, args: Slice<str>) -> i32 ! ProcessError`
-- `output(cmd: str) -> String ! ProcessError`
+- `run(cmd: str) -> i32 ! ProcessError` — run a command string via the system shell
+- `run_args(prog: str, args: Slice<str>) -> i32 ! ProcessError` — run `prog` with explicit `args` without shell interpolation
+- `output(cmd: str) -> String ! ProcessError` — run a command string via the system shell and capture stdout
 
 ---
 

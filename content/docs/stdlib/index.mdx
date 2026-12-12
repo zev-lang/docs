@@ -1,6 +1,6 @@
 ---
 title: Standard Library Overview
-description: "Complete guide to Zev v0.1's 31 std/src/*.zev modules and built-in compiler primitives."
+description: "Complete guide to Zev v0.1's 32 std/src/*.zev modules and built-in compiler primitives."
 ---
 
 Import any standard library module with `use std.<module>`. All fallible I/O, filesystem, OS, process, JSON, time, and network APIs in `v0.1` return typed `T ! E` error unions.
@@ -26,7 +26,7 @@ Available in every `.zev` file without `use std.*`:
 
 ## Running Standard Library Tests
 
-All 31 `std/src/*.zev` modules include self-contained `@test` suites:
+All 32 `std/src/*.zev` modules include self-contained `@test` suites:
 
 ```bash
 zev test std
